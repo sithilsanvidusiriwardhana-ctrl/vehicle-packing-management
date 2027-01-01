@@ -1,0 +1,389 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=22mm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage{lastpage}
+
+\definecolor{primary}{RGB}{31,78,121}
+\definecolor{secondary}{RGB}{47,85,151}
+\definecolor{lightblue}{RGB}{232,240,248}
+\definecolor{darkgray}{RGB}{70,70,70}
+
+\titleformat{\section}{\Large\bfseries\color{primary}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{secondary}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{darkgray}}{\thesubsubsection}{0.5em}{}
+\setlist[itemize]{leftmargin=5mm,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=7mm,itemsep=2pt,topsep=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\captionsetup{font=small,labelfont={bf,color=primary}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primary,
+    urlcolor=secondary,
+    pdftitle={Vehicle and Gate Management System - Software Requirements Report},
+    pdfauthor={Agricultural Supply Company}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Vehicle and Gate Management System}
+\rhead{\small Software Requirements Report}
+\cfoot{\small Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.2pt}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{18mm}
+\colorbox{lightblue}{
+    \begin{minipage}{0.92\textwidth}
+        \centering
+        \vspace{10mm}
+        {\Huge\bfseries\color{primary} Vehicle and Gate Management\\[2mm] System\par}
+        \vspace{5mm}
+        {\Large Software Requirements and Technical Design Report\par}
+        \vspace{8mm}
+        {\normalsize Agricultural Supply Company\par}
+        \vspace{10mm}
+    \end{minipage}
+}
+\vfill
+\begin{tabular}{L{50mm}L{85mm}}
+\toprule
+\textbf{Document status} & Final system overview \\
+\textbf{Version} & 1.0 \\
+\textbf{Date} & 1 January 2027 \\
+\textbf{Primary data store} & PostgreSQL \\
+\textbf{Edge platform} & C++ with local SQLite buffering \\
+\bottomrule
+\end{tabular}
+\vspace*{12mm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Document Overview}
+
+\subsection{Purpose}
+This report describes the functional scope and technical architecture of the Agricultural Supply Company Vehicle and Gate Management System. It consolidates the supplied user story, conceptual entity relationship diagram, and technical architecture diagram into a single requirements and design document.
+
+\subsection{Objectives}
+The system shall:
+\begin{itemize}
+    \item control and record all vehicle entries and exits;
+    \item maintain complete vehicle, driver, supplier, product, and lot records;
+    \item provide role-based access for gate, weighbridge, dispatch, and administration staff;
+    \item calculate and audit cargo weights;
+    \item allocate loading docks without overlapping reservations;
+    \item retain operations during temporary network failures;
+    \item provide traceable synchronization with ERP or inventory systems.
+\end{itemize}
+
+\subsection{System Scope}
+\begin{tabularx}{\textwidth}{L{32mm}Y Y}
+\toprule
+\textbf{Area} & \textbf{Included} & \textbf{Not part of this overview} \\
+\midrule
+Gate operations & Check-in, check-out, barrier control, ANPR, RFID, event audit & Physical construction or civil maintenance \\
+Weighing & Gross, tare, and net weight processing & Calibration hardware maintenance \\
+Loading & Dock booking and cargo assignment & Warehouse inventory planning \\
+Administration & Roles, users, gates, devices, companies & Payroll and employee management \\
+Integration & ERP/inventory synchronization & Detailed ERP implementation \\
+\bottomrule
+\end{tabularx}
+
+\section{System Actors and Responsibilities}
+
+\begin{table}[htbp]
+\centering
+\caption{System actors}
+\begin{tabularx}{\textwidth}{L{38mm}Y}
+\toprule
+\textbf{Actor} & \textbf{Responsibilities} \\
+\midrule
+Gate Guard & Identifies arriving vehicles, performs check-in/check-out, and operates or supervises barrier actions at an assigned gate. \\
+Weighbridge Operator & Performs gross and tare weighing, confirms readings, and resolves weighing exceptions during a scheduled shift. \\
+Dispatcher & Manages loading docks, cargo assignments, vehicle progress, and operational priorities. \\
+Weighbridge Supervisor & Monitors weighbridge operations, investigates exceptions, and reviews gate activities. \\
+System Administrator & Manages users, role assignments, gates, hardware devices, software simulators, and system configuration. \\
+Edge Service & Reads sensors and simulators, stores events locally, and securely submits JSON payloads to the integration layer. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{User Story}
+\begin{quote}
+\itshape
+As an agricultural supply company operator, I need a comprehensive vehicle and gate management system where role-specialized staff manage all incoming and outgoing logistics with accountability and role-based access control. The system shall maintain vehicle, driver, supplier, product, lot, gate, weighbridge, loading, and audit records while remaining accurate and resilient to network outages.
+\end{quote}
+
+\section{Functional Requirements}
+
+\subsection{Vehicle and Company Management}
+\begin{enumerate}[label=FR-\arabic*]
+    \item The system shall store a unique identifier and relevant details for every vehicle.
+    \item A vehicle shall be classified as company-owned or externally operated.
+    \item Company-owned vehicles shall include an asset code and service date.
+    \item External carrier vehicles shall be associated with a contracted transport company.
+    \item The system shall maintain transport company and product company records.
+    \item The system shall prevent duplicate active vehicle records using the vehicle identifier or registration number.
+\end{enumerate}
+
+\subsection{Driver Management}
+\begin{enumerate}[label=DR-\arabic*]
+    \item The system shall maintain driver identity, licence information, and licence type.
+    \item A driver may be associated with multiple vehicles over different trips.
+    \item A vehicle may have different drivers at different times.
+    \item Vehicle and driver assignments shall be recorded with the applicable gate ticket.
+\end{enumerate}
+
+\subsection{Product and Lot Management}
+\begin{enumerate}[label=PL-\arabic*]
+    \item The system shall maintain an agricultural product catalogue.
+    \item Product records shall include name, category, and relevant storage requirements.
+    \item The system shall maintain traceable product lots with batch number, harvest or manufacturing date, expiry date, and purchase-order reference.
+    \item A cargo assignment shall link a ticket to one or more product lots.
+    \item Each cargo assignment shall record loaded quantity, moisture percentage, and quality grade.
+\end{enumerate}
+
+\subsection{Gate Ticket Lifecycle}
+\begin{enumerate}[label=GT-\arabic*]
+    \item Every arriving vehicle shall create or reference one gate ticket.
+    \item Ticket creation shall be idempotent so retries do not create duplicates.
+    \item A ticket shall follow one of these states:
+    \begin{itemize}
+        \item Pending check-in
+        \item Weighed-in
+        \item Loading
+        \item Weighed-out
+        \item Completed
+        \item Cancelled
+    \end{itemize}
+    \item State transitions shall be timestamped and associated with an authorised user or edge event.
+    \item The system shall prevent invalid transitions such as completion before weighing-out.
+\end{enumerate}
+
+\subsection{Weighbridge and Dock Operations}
+\begin{enumerate}[label=WO-\arabic*]
+    \item The system shall store gross and tare weighbridge readings.
+    \item Net cargo weight shall be calculated from the approved gross and tare readings.
+    \item The system shall permit multiple weighbridge readings during a visit.
+    \item Loading dock assignments shall include start time and end time.
+    \item The system shall prevent overlapping dock assignments for the same dock.
+    \item If weight readings conflict, the system shall require supervisor review.
+\end{enumerate}
+
+\subsection{Gate Hardware and Audit Trail}
+\begin{enumerate}[label=AE-\arabic*]
+    \item The system shall register ANPR cameras, weighbridges, RFID readers, barriers, and virtual simulators for each gate.
+    \item The edge agent shall use a C++ interface to communicate with configured hardware.
+    \item The system shall buffer events locally in SQLite during communication loss.
+    \item Retries shall preserve event order and use idempotent event identifiers.
+    \item The system shall record plate recognition, weight capture, barrier transitions, manual actions, and offline retries.
+    \item Audit records shall be immutable and include timestamp, source, actor, action, ticket reference, and result.
+\end{enumerate}
+
+\subsection{Security and Administration}
+\begin{enumerate}[label=SA-\arabic*]
+    \item The system shall authenticate users through OAuth 2.0/OpenID Connect.
+    \item Access shall be restricted according to role and assigned gate or operational area.
+    \item API requests shall pass through an authenticated API gateway.
+    \item Administrative changes shall be audited.
+    \item Secrets and certificates shall not be stored in source code or audit messages.
+\end{enumerate}
+
+\section{Conceptual ER Model}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{ER_diagram.png}
+\caption{Supplied conceptual entity relationship diagram}
+\end{figure}
+
+\subsection{Core Entities}
+\begin{table}[htbp]
+\centering
+\caption{Core data entities}
+\small
+\begin{tabularx}{\textwidth}{L{32mm}Y}
+\toprule
+\textbf{Entity} & \textbf{Essential attributes and purpose} \\
+\midrule
+Vehicle & Vehicle identifier, name, and type. Represents company-owned or external carrier vehicles. \\
+Company & Company identifier and name. Generalises to transport-company and product-company records. \\
+Driver & Driver identifier, name, and licence type. \\
+Ticket & Ticket identifier and check-in details. Represents one vehicle visit. \\
+Parking Slot & Identifies the parking or loading location assigned to a ticket. \\
+Product & Product identifier, name, and category. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Data Relationships}
+\begin{itemize}
+    \item One company owns zero or more vehicles; each company-owned vehicle is linked to exactly one owning company.
+    \item One vehicle may have many driver associations over time.
+    \item A vehicle gives or generates many tickets, and one ticket belongs to one vehicle visit.
+    \item One ticket is linked to one relevant parking or loading slot.
+    \item One product company may purchase or manage many products.
+    \item Product tickets or visits may refer to multiple products through a cargo assignment.
+    \item Transport companies, product companies, and staff entities should use controlled foreign keys and role constraints.
+\end{itemize}
+
+\subsection{Recommended Logical Extensions}
+The following entities are required to support the complete user story but are not all expanded in the supplied conceptual diagram:
+\begin{itemize}
+    \item Gate
+    \item GateTicket
+    \item VehicleReading
+    \item CargoAssignment
+    \item ProductLot
+    \item LoadingDock
+    \item DockAssignment
+    \item GateEvent
+    \item Device
+    \item StaffUser
+    \item Role
+\end{itemize}
+
+\section{Technical Architecture}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.48\textheight,keepaspectratio]{Gemini_Generated_Image.jpeg}
+\caption{Technical architecture from the supplied image}
+\end{figure}
+
+\subsection{Architecture Components}
+\begin{table}[htbp]
+\centering
+\caption{Architecture responsibility map}
+\small
+\begin{tabularx}{\textwidth}{L{38mm}Y}
+\toprule
+\textbf{Component} & \textbf{Responsibility} \\
+\midrule
+Physical gate & Hosts ANPR, RFID, weighing, barrier, and industrial-PC hardware. \\
+C++ edge agent & Interfaces with devices, extracts plate data, controls barrier modules, polls weighbridges, and maintains a local SQLite buffer. \\
+API gateway & Performs TLS termination, authentication, authorisation, rate limiting, routing, and API management. \\
+Integration layer & Provides weighbridge ticket, vehicle verification, and ERP/inventory synchronization services. \\
+Web applications & Provides guard check-in and dispatcher/weighbridge supervisor dashboards. \\
+PostgreSQL & Acts as the system of record for operational, transaction, dock, cargo, and audit data. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Proposed Technology Interfaces}
+\begin{itemize}
+    \item Device communication: RS-232, Modbus, TCP/IP, camera SDK, or RTSP.
+    \item Edge transport: HTTPS REST with JSON payloads.
+    \item Real-time operations: secure WebSockets where live updates are required.
+    \item API platform: WSO2/Choreo or Kong.
+    \item Identity platform: OAuth 2.0, OpenID Connect, and Keycloak.
+    \item Database access: SQL/JDBC through the server-side integration layer.
+\end{itemize}
+
+\section{Process Model}
+
+\subsection{Vehicle Visit Flow}
+\begin{enumerate}
+    \item ANPR or manual entry identifies the arriving vehicle.
+    \item The gate guard verifies or creates the gate ticket.
+    \item The edge agent submits check-in and vehicle-event data.
+    \item The weighbridge records gross weight.
+    \item A dispatcher assigns an available time-bounded loading dock.
+    \item Operators assign product lots and record quantity, moisture, and quality.
+    \item The loading operation is completed.
+    \item The weighbridge records tare weight and calculates net cargo weight.
+    \item The ticket is weighed-out and then completed or cancelled.
+    \item The integration layer synchronises approved transaction data with ERP or inventory systems.
+\end{enumerate}
+
+\subsection{Offline Processing Flow}
+\begin{enumerate}
+    \item The edge agent detects loss of API connectivity.
+    \item The agent continues controlled hardware operations and stores JSON events in SQLite.
+    \item Every event receives an idempotency key and a sequence or timestamp.
+    \item When connectivity returns, the agent retries events without creating duplicate transactions.
+    \item The server acknowledges successful events and the edge agent removes only confirmed records.
+\end{enumerate}
+
+\section{Non-Functional Requirements}
+
+\begin{table}[htbp]
+\centering
+\caption{Quality requirements}
+\begin{tabularx}{\textwidth}{L{32mm}Y}
+\toprule
+\textbf{Quality} & \textbf{Requirement} \\
+\midrule
+Availability & Gate operation shall continue for locally controlled activities during network interruptions. \\
+Consistency & Financial, weight, cargo, and ERP records shall use transactions and idempotency. \\
+Security & All external channels shall use TLS; role and resource authorization shall be enforced by the server. \\
+Auditability & Security-sensitive and operational events shall have immutable records and traceable actors. \\
+Performance & Check-in and live weighbridge updates shall be available without unreasonable operator delay. \\
+Scalability & The architecture shall support additional gates, vehicles, devices, and concurrent dashboard sessions. \\
+Traceability & Every cargo, weight, event, and ERP update shall reference the applicable ticket and source. \\
+Maintainability & Device drivers and integration adapters shall be isolated from core transaction logic. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Error and Exception Handling}
+\begin{itemize}
+    \item ANPR failure: permit authorised manual plate entry.
+    \item Duplicate check-in: return the existing active ticket instead of creating another.
+    \item Weighbridge timeout: mark the reading pending and require confirmation.
+    \item Dock conflict: reject the booking and return available time slots.
+    \item Network failure: buffer locally and indicate offline mode to the operator.
+    \item ERP rejection: retain a synchronisation failure status and allow a controlled retry.
+    \item Invalid lifecycle transition: reject the action and retain an audit record.
+\end{itemize}
+
+\section{Acceptance Criteria}
+\begin{enumerate}
+    \item A guard can create one ticket for a vehicle and retrieve the same ticket during retry.
+    \item A ticket can progress only through valid lifecycle states.
+    \item Gross and tare readings produce one traceable net weight.
+    \item Overlapping dock reservations are rejected.
+    \item Gate actions appear in the immutable audit trail with timestamp and actor.
+    \item The edge agent stores events in SQLite and resends them after reconnection.
+    \item Unauthorized users cannot access protected gate or administration functions.
+    \item ERP synchronization status is visible and retryable.
+\end{enumerate}
+
+\section{Reporting}
+The system should provide at minimum:
+\begin{itemize}
+    \item daily vehicle and gate activity;
+    \item weighbridge gross, tare, and net weight history;
+    \item loading dock utilization;
+    \item cargo and product-lot traceability;
+    \item gate-event audit reports;
+    \item offline-buffer and synchronization status;
+    \item cancelled and exception tickets.
+\end{itemize}
+
+\section{Conclusion}
+The proposed system combines controlled gate operations, reliable weighbridge processing, time-bounded dock allocation, complete cargo and lot traceability, immutable audit logs, and resilient edge integration. PostgreSQL remains the authoritative system of record, while the C++ edge agent provides continuity during network outages and the API gateway provides secure access and integration.
+
+\end{document}
